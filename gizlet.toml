@@ -1,0 +1,23 @@
+id = "io.gizlet.runtime-n64"
+name = "N64 Runtime"
+version = "0.1.0"
+kind = "runtime"
+description = "Shared RetroArch 1.22.2 + Mupen64Plus-Next GLES3 (ARM64 Dynarec + GLideN64) Nintendo 64 runtime for Gizlet OS, reusing Runtime 1."
+color = "#1F4E78"
+license = "GPL-3.0-or-later"
+runtime = 1
+
+[names]
+zh-CN = "N64 运行时"
+
+[descriptions]
+zh-CN = "基于 RetroArch 1.22.2 与 Mupen64Plus-Next GLES3（ARM64 动态重编译 + GLideN64）的质子 OS 共享任天堂 64 运行时，复用 Runtime 1。"
+
+[links]
+website = "https://github.com/libretro/mupen64plus-libretro-nx"
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+entry = "bin/launch"
+rootfs = "runtime.sqfs"

@@ -1,0 +1,27 @@
+Avoid switching to the uninitialized game coroutine in retro_deinit() when
+retro_load_game() succeeded but the frontend failed to create an OpenGL/GLES3
+context (so context_reset() never fired and first_context_reset is still true).
+
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -736,15 +736,19 @@
+ void retro_deinit(void)
+ {
+     // Prevent yield to game_thread on unsuccessful context request
+-    if(load_game_successful)
++    if(load_game_successful && !first_context_reset)
+     {
+        if(!(current_rdp_type == RDP_PLUGIN_GLIDEN64 && EnableThreadedRenderer))
+        {
+            CoreDoCommand(M64CMD_STOP, 0, NULL);
+            co_switch(game_thread); /* Let the core thread finish */
+            CoreDoCommand(M64CMD_ROM_CLOSE, 0, NULL);
+        }
+     }
++    else if(load_game_successful)
++    {
++       CoreDoCommand(M64CMD_ROM_CLOSE, 0, NULL);
++    }
+ 
+     CoreShutdown();
+     deinit_audio_libretro();

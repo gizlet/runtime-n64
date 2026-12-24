@@ -1,0 +1,82 @@
+load("@gizlet_os//devops/bazel/debian:defs.bzl", "debian_rootfs")
+load(
+    ":defs.bzl",
+    "mupen64plus_build",
+    "n64_core_probe",
+    "n64_launcher",
+    "n64_runtime",
+    "retroarch_build",
+)
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "bookworm_packages.lock.json",
+    "build_packages.lock.json",
+    "runtime_packages.lock.json",
+    "sources.lock.json",
+    "test_packages.lock.json",
+])
+
+debian_rootfs(
+    name = "build-root",
+    bootstrap_busybox = "@bookworm//:bootstrap/bin/busybox",
+    debs = "@bookworm//:debs",
+    tags = ["manual"],
+)
+
+retroarch_build(
+    name = "retroarch",
+    build_debs = "@forky_build//:debs",
+    out = "retroarch-aarch64.tar.gz",
+    root = ":build-root",
+    source_files = "@retroarch_source//:files",
+)
+
+mupen64plus_build(
+    name = "mupen64plus_next",
+    build_debs = "@forky_build//:debs",
+    out = "mupen64plus-next-gles3-aarch64.tar.gz",
+    patches = ["//patches:deinit_without_context.patch"],
+    root = ":build-root",
+    source_tar = "@mupen64plus_nx_src//file",
+)
+
+n64_launcher(
+    name = "launcher",
+    srcs = [
+        "//src:cli.c",
+        "//src:cli.h",
+        "//src:container.c",
+        "//src:container.h",
+        "//src:input_cfg.c",
+        "//src:input_cfg.h",
+        "//src:main.c",
+    ],
+    build_debs = "@forky_build//:debs",
+    out = "launch",
+    root = ":build-root",
+)
+
+n64_core_probe(
+    name = "core_probe_bin",
+    build_debs = "@forky_build//:debs",
+    out = "core_probe",
+    root = ":build-root",
+    src = "//tests:core_probe.c",
+)
+
+n64_runtime(
+    name = "runtime",
+    core_info = "//config:mupen64plus_next_gles3_libretro.info",
+    core_options_cfg = "//config:core-options.cfg",
+    defaults_cfg = "//config:defaults.cfg",
+    gizlet_cfg = "//config:gizlet.cfg",
+    launcher = ":launcher",
+    license_file = "//:LICENSE",
+    mupen64plus_next = ":mupen64plus_next",
+    out = "runtime.sqfs",
+    retroarch = ":retroarch",
+    root = ":build-root",
+    runtime_debs = "@forky_runtime//:debs",
+)
