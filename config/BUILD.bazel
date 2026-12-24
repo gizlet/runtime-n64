@@ -1,0 +1,8 @@
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "core-options.cfg",
+    "defaults.cfg",
+    "gizlet.cfg",
+    "mupen64plus_next_gles3_libretro.info",
+])

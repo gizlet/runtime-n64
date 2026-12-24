@@ -1,0 +1,21 @@
+{
+ "architecture": "arm64",
+ "packages": [
+  {
+   "name": "libxkbcommon0",
+   "path": "pool/main/libx/libxkbcommon/libxkbcommon0_1.13.1-1_arm64.deb",
+   "sha256": "4a124636e1acaab46b288f4b659f3eb0107402037cdd97f75d631d7641a688e8",
+   "size": 136032,
+   "version": "1.13.1-1"
+  },
+  {
+   "name": "xkb-data",
+   "path": "pool/main/x/xkeyboard-config/xkb-data_2.48-1_all.deb",
+   "sha256": "b3b59c1c304c50739f3a8f9589e08d0e1427a0de98dd132d2607ed7a62d31cb9",
+   "size": 840784,
+   "version": "2.48-1"
+  }
+ ],
+ "snapshot": "20261208T000000Z",
+ "suite": "forky"
+}
