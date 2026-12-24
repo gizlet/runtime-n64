@@ -161,6 +161,7 @@ save=$work/save
 mock_bin=$work/mock-bin
 mkdir -p "$content/roms" "$save" "$mock_bin"
 python3 -I "$make_rom" "$content/roms"
+chmod -R a+rX "$rt1" "$rootfs" "$content"
 chmod -R a-w "$content"
 
 cat > "$mock_bin/gizlet" <<'EOF'
@@ -288,6 +289,7 @@ grep -Fq 'mupen64plus-43screensize = "320x240"' "$save/retroarch-core-options.cf
 step "Verify SIGTERM forwarding and child cleanup in bin/launch"
 probe_root=$work/probe_root
 cp -a "$rootfs" "$probe_root"
+chmod -R a+rX "$probe_root"
 mkdir -p "$probe_root/bin" "$probe_root/usr/bin"
 cp -L /bin/busybox "$probe_root/bin/busybox"
 chmod 0755 "$probe_root/bin/busybox"
@@ -331,7 +333,7 @@ for cmd in /proc/[0-9]*/cmdline; do
     fi
 done
 
-step "Verify PipeWire environment variables and optional /run/pipewire ro bind mount"
+step "Verify PipeWire/ALSA environment variables, optional /run/pipewire ro bind mount, and dropped child credentials"
 cat > "$probe_root/usr/bin/retroarch" <<'EOF'
 #!/bin/sh
 set -eu
@@ -341,6 +343,8 @@ set -eu
     printf 'PIPEWIRE_MODULE_DIR=%s\n' "${PIPEWIRE_MODULE_DIR:-}"
     printf 'SPA_PLUGIN_DIR=%s\n' "${SPA_PLUGIN_DIR:-}"
     printf 'ALSA_CONFIG_PATH=%s\n' "${ALSA_CONFIG_PATH:-}"
+    printf 'ALSA_PLUGIN_DIR=%s\n' "${ALSA_PLUGIN_DIR:-}"
+    awk '/^(Uid|Gid|NoNewPrivs|CapInh|CapPrm|CapEff|CapBnd|CapAmb):/ { print $1 $2 }' /proc/self/status
     if [ -d /run/pipewire ]; then
         printf 'PW_DIR=1\n'
         [ -f /run/pipewire/probe-marker ] && printf 'PW_MARKER=1\n' || printf 'PW_MARKER=0\n'
@@ -371,6 +375,25 @@ grep -Fxq 'PIPEWIRE_CONFIG_DIR=/data/device/runtime/1/share/pipewire' "$pw_save_
 grep -Fxq 'PIPEWIRE_MODULE_DIR=/data/device/runtime/1/lib/pipewire-0.3' "$pw_save_absent/pw_probe.txt" || fail "missing PIPEWIRE_MODULE_DIR"
 grep -Fxq 'SPA_PLUGIN_DIR=/data/device/runtime/1/lib/spa-0.2' "$pw_save_absent/pw_probe.txt" || fail "missing SPA_PLUGIN_DIR"
 grep -Fxq 'ALSA_CONFIG_PATH=/data/device/runtime/1/share/alsa/alsa.conf' "$pw_save_absent/pw_probe.txt" || fail "missing ALSA_CONFIG_PATH"
+grep -Fxq 'ALSA_PLUGIN_DIR=/data/device/runtime/1/lib/alsa-lib' "$pw_save_absent/pw_probe.txt" || fail "missing ALSA_PLUGIN_DIR"
+grep -Fxq 'NoNewPrivs:1' "$pw_save_absent/pw_probe.txt" || { cat "$pw_save_absent/pw_probe.txt" >&2; fail "child missing NoNewPrivs=1"; }
+for capfield in CapInh CapPrm CapEff CapBnd CapAmb; do
+    grep -Fxq "${capfield}:0000000000000000" "$pw_save_absent/pw_probe.txt" || {
+        cat "$pw_save_absent/pw_probe.txt" >&2
+        fail "child retained capabilities in $capfield"
+    }
+done
+uid_map_line=$(tr -s ' ' < /proc/self/uid_map | sed 's/^ //; s/ $//')
+if [ "$(id -u)" -eq 0 ] && [ "$uid_map_line" = "0 0 4294967295" ]; then
+    grep -Fxq 'Uid:20001' "$pw_save_absent/pw_probe.txt" || {
+        cat "$pw_save_absent/pw_probe.txt" >&2
+        fail "host-root launch did not drop child Uid to 20001"
+    }
+    grep -Fxq 'Gid:20001' "$pw_save_absent/pw_probe.txt" || {
+        cat "$pw_save_absent/pw_probe.txt" >&2
+        fail "host-root launch did not drop child Gid to 20001"
+    }
+fi
 
 if [ ! -e /run/pipewire ]; then
     grep -Fxq 'PW_DIR=0' "$pw_save_absent/pw_probe.txt" || fail "expected /run/pipewire absent when host lacks it"

@@ -72,6 +72,8 @@ fi
 content=$work/content
 mkdir -p "$content"
 python3 -I "$project/tests/make_n64_rom.py" "$content"
+chmod 0755 "$work"
+chmod -R a+rX "$rt1" "$pkg" "$content"
 chmod -R a-w "$content"
 
 # Mount packaged runtime.sqfs and probe the shipped core with Runtime 1 loader.
@@ -91,7 +93,8 @@ if [ "$(id -u)" -ne 0 ]; then
     grep -q 'GIZLET_RUNNER_ROOT' "$work/refused.err"
 fi
 
-# 2. Root self-mounted runtime.sqfs (`bin/launch` loop-mounts runtime.sqfs itself).
+# 2. Root self-mounted runtime.sqfs (`bin/launch` loop-mounts runtime.sqfs itself
+#    and drops host-root credentials + capabilities before exec'ing RetroArch).
 save_root=$work/save-root
 mkdir -p "$save_root"
 cat > "$save_root/headless.cfg" <<'EOF'
@@ -107,6 +110,25 @@ sudo GIZLET_RUNTIME_1="$rt1" "$pkg/bin/launch" run \
 [ "$rc" -lt 128 ] || fail "root self-mount crashed with signal (exit $rc)"
 grep -Fq 'mupen64plus_next_gles3_libretro.so' "$save_root/logs/retroarch.log" || fail "root self-mount did not load core"
 [ -f "$save_root/system/Mupen64plus/mupen64plus.ini" ] || fail "root self-mount missing core ini"
+log_uid=$(stat -c %u "$save_root/logs/retroarch.log")
+[ "$log_uid" -ne 0 ] || fail "root self-mount ran RetroArch as UID 0!"
+
+# Also verify root-owned save directory drops child to UID 20001.
+save_root_owned=$work/save-root-owned
+sudo mkdir -p "$save_root_owned"
+sudo sh -c "cat > '$save_root_owned/headless.cfg'" <<'EOF'
+video_driver = "null"
+audio_driver = "null"
+input_driver = "null"
+input_joypad_driver = "null"
+EOF
+rc=0
+sudo GIZLET_RUNTIME_1="$rt1" "$pkg/bin/launch" run \
+    --dir="$content" --entry="test.z64" --save="$save_root_owned" \
+    -- --verbose --appendconfig /save/headless.cfg || rc=$?
+[ "$rc" -lt 128 ] || fail "root-owned save launch crashed with signal (exit $rc)"
+[ "$(sudo stat -c %u "$save_root_owned/logs/retroarch.log")" = "20001" ] || fail "root-owned save did not drop RetroArch to UID 20001"
+sudo test -f "$save_root_owned/system/Mupen64plus/mupen64plus.ini" || fail "root-owned save missing core ini"
 
 # 3. Non-root with GIZLET_RUNNER_ROOT mounted read-only, nodev, nosuid.
 if [ "$(id -u)" -ne 0 ]; then
