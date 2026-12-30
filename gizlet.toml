@@ -1,6 +1,6 @@
 id = "io.gizlet.runtime-n64"
 name = "N64 Runtime"
-version = "0.1.1"
+version = "0.1.2"
 kind = "runtime"
 description = "Shared RetroArch 1.22.2 + Mupen64Plus-Next GLES3 (ARM64 Dynarec + GLideN64) Nintendo 64 runtime for Gizlet OS, reusing Runtime 1."
 color = "#1F4E78"
