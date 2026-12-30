@@ -44,9 +44,14 @@ PY
 
 # Verify NOTICE.md and -source.tar exist in dist/sources/.
 version=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$pkg/manifest.json")
-[ -s "$dist/sources/io.gizlet.runtime-n64-$version-NOTICE.md" ] || fail "missing NOTICE.md"
-[ -s "$dist/sources/io.gizlet.runtime-n64-$version-source.tar" ] || fail "missing -source.tar"
-grep -Fq 'mupen64plus-libretro-nx' "$dist/sources/io.gizlet.runtime-n64-$version-NOTICE.md" || fail "NOTICE.md missing mupen64plus-libretro-nx"
+notice_file="$dist/sources/io.gizlet.runtime-n64-$version-NOTICE.md"
+source_tar="$dist/sources/io.gizlet.runtime-n64-$version-source.tar"
+[ -s "$notice_file" ] || fail "missing NOTICE.md"
+[ -s "$source_tar" ] || fail "missing -source.tar"
+grep -Fq 'mupen64plus-libretro-nx' "$notice_file" || fail "NOTICE.md missing mupen64plus-libretro-nx"
+grep -Fq 'retroarch-assets' "$notice_file" || fail "NOTICE.md missing retroarch-assets"
+tar -tf "$source_tar" | grep -Fxq 'assets/retroarch-assets-v1.22.0/rgui/font/bitmap10x10_chn.bin' || fail "-source.tar missing RGUI font assets"
+tar -tf "$source_tar" | grep -Fxq 'assets/retroarch-assets-v1.22.0/COPYING' || fail "-source.tar missing retroarch-assets COPYING"
 
 # Build Runtime 1 fixture from Bazel's fetched @forky_test debs.
 output_base=$(bazel info output_base)

@@ -65,6 +65,21 @@ forbidden=$(find "$rootfs" \( \( -type f -o -type l \) \( \
 absolute=$(find "$rootfs" -type l -lname '/*')
 [ -z "$absolute" ] || fail "absolute symlinks in runtime.sqfs: $absolute"
 
+[ -s "$rootfs/usr/share/doc/retroarch-assets/copyright" ] || fail "missing retroarch-assets copyright"
+for font_bin in \
+    bitmap10x10_eng.bin bitmap10x10_chn.bin bitmap10x10_jpn.bin \
+    bitmap10x10_kor.bin bitmap10x10_rus.bin bitmap6x10_eng.bin bitmap6x10_lse.bin; do
+    f="$rootfs/usr/share/libretro/assets/rgui/font/$font_bin"
+    [ -s "$f" ] || fail "missing RGUI bitmap font $font_bin"
+    magic=$(head -c 6 "$f")
+    [ "$magic" = "#RZIPv" ] || fail "unexpected RGUI font header in $font_bin: $magic"
+done
+for font_txt in bitmap10x10_chn.txt bitmap10x10_jpn.txt bitmap10x10_kor.txt; do
+    [ -s "$rootfs/usr/share/libretro/assets/rgui/font/$font_txt" ] || fail "missing RGUI font notice $font_txt"
+done
+grep -Fxq 'assets_directory = "/usr/share/libretro/assets"' "$rootfs/usr/share/gizlet-n64/gizlet.cfg" || \
+    fail "gizlet.cfg missing assets_directory"
+
 step "Assemble Runtime 1 fixture and extract qemu-aarch64 from forky debs"
 rt1_unpack=$work/rt1_unpack
 rt1=$work/rt1
@@ -225,6 +240,7 @@ PATH="$mock_bin:$PATH" \
     GIZLET_RUNTIME_1="$rt1" \
     GIZLET_RUNNER_ROOT="$rootfs" \
     GIZLET_APP_ID="io.test.n64" \
+    GIZLET_LANG="zh-CN" \
     "$launch_bin" run \
         --dir="$content" \
         --entry="roms/test.z64" \
@@ -268,6 +284,7 @@ grep -Fq 'Mupen64Plus-Next' "$save/logs/retroarch.log" || {
     fail "E2E log missing Mupen64Plus-Next"
 }
 ! grep -Fq 'Failed to append config' "$save/logs/retroarch.log" || fail "Failed to append config in E2E log"
+! grep -Eiq 'missing.*rgui|rgui.*missing|缺少.*rgui' "$save/logs/retroarch.log" || fail "RGUI reported missing fonts"
 [ "$(find "$content" -type f | wc -l)" -eq 2 ] || fail "content dir was mutated!"
 
 # Verify user customization in /save/retroarch-core-options.cfg is preserved on re-launch (.zip entry).
@@ -296,6 +313,7 @@ chmod 0755 "$probe_root/bin/busybox"
 ln -sf busybox "$probe_root/bin/sh"
 ln -sf busybox "$probe_root/bin/sleep"
 ln -sf busybox "$probe_root/bin/touch"
+ln -sf busybox "$probe_root/bin/grep"
 cat > "$probe_root/usr/bin/retroarch" <<'EOF'
 #!/bin/sh
 /bin/sleep 67 &
@@ -344,6 +362,7 @@ set -eu
     printf 'SPA_PLUGIN_DIR=%s\n' "${SPA_PLUGIN_DIR:-}"
     printf 'ALSA_CONFIG_PATH=%s\n' "${ALSA_CONFIG_PATH:-}"
     printf 'ALSA_PLUGIN_DIR=%s\n' "${ALSA_PLUGIN_DIR:-}"
+    /bin/grep -E '^(user_language|video_font_path) =' /run/retroarch/launch.cfg || true
     awk '/^(Uid|Gid|NoNewPrivs|CapInh|CapPrm|CapEff|CapBnd|CapAmb):/ { print $1 $2 }' /proc/self/status
     if [ -d /run/pipewire ]; then
         printf 'PW_DIR=1\n'
@@ -366,10 +385,16 @@ EOF
 chmod 0755 "$probe_root/usr/bin/retroarch"
 
 pw_save_absent=$work/pw_save_absent
-mkdir -p "$pw_save_absent"
+mkdir -p "$pw_save_absent" "$rt1/share/fonts"
+printf 'placeholder-ttf\n' > "$rt1/share/fonts/GizletSans-Regular.ttf"
+chmod 0644 "$rt1/share/fonts/GizletSans-Regular.ttf"
 GIZLET_RUNTIME_1="$rt1" \
     GIZLET_RUNNER_ROOT="$probe_root" \
+    GIZLET_LANG="zh-CN" \
     "$launch_bin" run --dir="$content" --entry="roms/test.z64" --save="$pw_save_absent"
+rm -rf "$rt1/share/fonts"
+grep -Fxq 'user_language = "12"' "$pw_save_absent/pw_probe.txt" || fail "missing user_language = 12 in launch.cfg"
+grep -Fxq 'video_font_path = "/data/device/runtime/1/share/fonts/GizletSans-Regular.ttf"' "$pw_save_absent/pw_probe.txt" || fail "missing video_font_path in launch.cfg"
 grep -Fxq 'PIPEWIRE_RUNTIME_DIR=/run/pipewire' "$pw_save_absent/pw_probe.txt" || fail "missing PIPEWIRE_RUNTIME_DIR"
 grep -Fxq 'PIPEWIRE_CONFIG_DIR=/data/device/runtime/1/share/pipewire' "$pw_save_absent/pw_probe.txt" || fail "missing PIPEWIRE_CONFIG_DIR"
 grep -Fxq 'PIPEWIRE_MODULE_DIR=/data/device/runtime/1/lib/pipewire-0.3' "$pw_save_absent/pw_probe.txt" || fail "missing PIPEWIRE_MODULE_DIR"
